@@ -25,7 +25,7 @@ st.set_page_config(
 )
 
 
-@st.cache_resource
+@st.cache_resource(show_spinner="Initializing Sentinel AI...")
 def initialize_application():
     initialize_commerce_database()
     return True

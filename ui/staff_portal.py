@@ -1,109 +1,495 @@
 
+import pandas as pd
 import streamlit as st
+from ui.risk_intelligence import render_risk_intelligence
 
 from commerce.staff_auth import authenticate_staff
+from commerce.analytics import (
+    get_dashboard_analytics,
+    get_recent_orders,
+    get_recent_activity,
+)
+from commerce.staff_orders import (
+    get_all_orders,
+    search_order,
+    update_order_status,
+)
+from commerce.staff_refunds import (
+    get_pending_refunds,
+    get_refund_details,
+    review_refund,
+)
+from commerce.inventory import (
+    get_all_inventory,
+    search_inventory,
+    update_stock,
+)
+
+
+def logout_staff():
+    keys = [
+        "staff_id",
+        "staff_name",
+        "staff_email",
+        "staff_role",
+        "selected_staff_order",
+        "selected_refund",
+    ]
+
+    for key in keys:
+        st.session_state.pop(key, None)
+
+    st.session_state["app_view"] = "landing"
+    st.rerun()
+
+
+def render_overview(staff_id):
+    st.subheader("Business Overview")
+
+    analytics = get_dashboard_analytics(staff_id)
+
+    if not analytics:
+        st.info("No analytics data available yet.")
+        return
+
+    metrics = [
+        ("Customers", "total_customers", "👥"),
+        ("Staff Members", "total_staff", "🧑‍💼"),
+        ("Total Orders", "total_orders", "📦"),
+        ("Gross Paid Revenue", "total_revenue_aed", "💰"),
+        ("Active Orders", "active_orders", "🚚"),
+        ("Delivered Orders", "delivered_orders", "✅"),
+        ("Pending Refunds", "pending_refunds", "↩️"),
+        ("Approved Refunds", "approved_refunds", "✔️"),
+        ("Products", "total_products", "🏺"),
+        ("Low Stock Products", "low_stock_products", "⚠️"),
+    ]
+
+    for start in range(0, len(metrics), 2):
+        cols = st.columns(2)
+
+        for col, metric in zip(cols, metrics[start:start + 2]):
+            label, key, emoji = metric
+            value = analytics.get(key, 0)
+
+            if key == "total_revenue_aed":
+                value = f"AED {float(value):,.2f}"
+
+            col.metric(f"{emoji} {label}", value)
+
+    st.divider()
+
+    left, right = st.columns(2)
+
+    with left:
+        st.markdown("### Recent Orders")
+        orders = get_recent_orders(staff_id, limit=5)
+
+        if orders:
+            st.dataframe(
+                pd.DataFrame(orders),
+                use_container_width=True,
+                hide_index=True,
+            )
+        else:
+            st.info("No orders available.")
+
+    with right:
+        st.markdown("### Recent Activity")
+        activities = get_recent_activity(staff_id, limit=5)
+
+        if activities:
+            st.dataframe(
+                pd.DataFrame(activities),
+                use_container_width=True,
+                hide_index=True,
+            )
+        else:
+            st.info("No recent activity.")
+
+
+def render_orders(staff_id, staff_role):
+    st.subheader("📦 Order Management")
+
+    orders = get_all_orders(staff_id)
+
+    if not orders:
+        st.info("No customer orders available.")
+        return
+
+    st.markdown("### All Customer Orders")
+
+    st.dataframe(
+        pd.DataFrame(orders),
+        use_container_width=True,
+        hide_index=True,
+    )
+
+    st.divider()
+    st.markdown("### Search Order")
+
+    order_number = st.text_input(
+        "Enter Order Number",
+        placeholder="SNT-...",
+        key="staff_order_search",
+    )
+
+    if st.button("Search Order"):
+        if order_number.strip():
+            result = search_order(staff_id, order_number.strip())
+
+            if result:
+                st.session_state["selected_staff_order"] = result
+            else:
+                st.session_state.pop("selected_staff_order", None)
+                st.error("Order not found.")
+
+    selected_order = st.session_state.get("selected_staff_order")
+
+    if selected_order:
+        st.divider()
+        st.markdown("### Order Details")
+        st.json(selected_order)
+
+        order_data = selected_order.get("order", {})
+
+        st.markdown("### Update Order Status")
+
+        allowed_statuses = [
+            "CONFIRMED",
+            "PROCESSING",
+            "SHIPPED",
+            "OUT_FOR_DELIVERY",
+            "DELIVERED",
+            "CANCELLED",
+        ]
+
+        current_status = order_data.get("status")
+
+        default_index = (
+            allowed_statuses.index(current_status)
+            if current_status in allowed_statuses
+            else 0
+        )
+
+        new_status = st.selectbox(
+            "New Status",
+            allowed_statuses,
+            index=default_index,
+        )
+
+        note = st.text_area("Update Note")
+
+        can_update = staff_role in ["ADMIN", "ORDER_MANAGER"]
+
+        if st.button(
+            "Update Order",
+            disabled=not can_update,
+        ):
+            try:
+                update_order_status(
+                    staff_id,
+                    order_data["order_number"],
+                    new_status,
+                    note,
+                )
+
+                st.success("Order status updated successfully!")
+                st.session_state.pop("selected_staff_order", None)
+                st.rerun()
+
+            except Exception as error:
+                st.error(str(error))
+
+        if not can_update:
+            st.info(
+                "Only Admin and Order Managers can update order statuses."
+            )
+
+
+def render_refunds(staff_id, staff_role):
+    st.subheader("↩️ Refund Management")
+
+    if staff_role not in ["ADMIN", "SUPPORT_AGENT"]:
+        st.warning(
+            "Your role does not have permission to review refund requests."
+        )
+        return
+
+    refunds = get_pending_refunds(staff_id)
+
+    if not refunds:
+        st.success("There are no pending refund requests.")
+        return
+
+    st.markdown("### Pending Refund Requests")
+
+    st.dataframe(
+        pd.DataFrame(refunds),
+        use_container_width=True,
+        hide_index=True,
+    )
+
+    st.divider()
+    st.markdown("### Review a Refund")
+
+    refund_options = {
+        f"Refund #{item['id']}": item["id"]
+        for item in refunds
+    }
+
+    selected_label = st.selectbox(
+        "Select Refund Request",
+        list(refund_options.keys()),
+    )
+
+    refund_id = refund_options[selected_label]
+
+    if st.button("Load Refund Details"):
+        details = get_refund_details(staff_id, refund_id)
+
+        if details:
+            st.session_state["selected_refund"] = details
+        else:
+            st.session_state.pop("selected_refund", None)
+            st.error("Unable to retrieve refund details.")
+
+    details = st.session_state.get("selected_refund")
+
+    if details:
+        st.markdown("### Request Details")
+        st.json(details)
+
+        decision = st.radio(
+            "Staff Decision",
+            ["APPROVED", "REJECTED"],
+            horizontal=True,
+        )
+
+        reviewer_notes = st.text_area(
+            "Reviewer Notes",
+            placeholder="Explain the reason for your decision...",
+        )
+
+        if st.button("Submit Refund Decision"):
+            try:
+                review_refund(
+                    staff_id,
+                    refund_id,
+                    decision,
+                    reviewer_notes,
+                )
+
+                st.success(
+                    f"Refund request #{refund_id} marked {decision}."
+                )
+
+                st.session_state.pop("selected_refund", None)
+                st.rerun()
+
+            except Exception as error:
+                st.error(str(error))
+
+    st.info(
+        "This records the staff decision only. "
+        "It does not transfer money or execute a payment refund."
+    )
+
+
+def render_inventory(staff_id, staff_role):
+    st.subheader("🏺 Inventory Management")
+
+    if staff_role not in ["ADMIN", "ORDER_MANAGER"]:
+        st.warning(
+            "Only Admin and Order Managers can access inventory management."
+        )
+        return
+
+    search_term = st.text_input(
+        "Search Products",
+        placeholder="Enter product name or SKU...",
+        key="inventory_search",
+    )
+
+    if search_term.strip():
+        inventory = search_inventory(staff_id, search_term.strip())
+    else:
+        inventory = get_all_inventory(staff_id)
+
+    if not inventory:
+        st.info("No matching inventory records found.")
+        return
+
+    st.markdown("### Product Stock Overview")
+
+    st.dataframe(
+        pd.DataFrame(inventory),
+        use_container_width=True,
+        hide_index=True,
+    )
+
+    st.divider()
+    st.markdown("### Update Product Stock")
+
+    product_options = {}
+
+    for product in inventory:
+        product_id = product["id"]
+        product_name = product.get(
+            "product_label",
+            product.get("name", f"Product {product_id}"),
+        )
+        sku = product.get("sku", "")
+
+        label = f"{product_name} ({sku})" if sku else product_name
+        product_options[label] = product
+
+    selected_label = st.selectbox(
+        "Select Product",
+        list(product_options.keys()),
+    )
+
+    selected_product = product_options[selected_label]
+
+    current_stock = int(selected_product.get("stock_quantity", 0))
+
+    st.metric("Current Stock", current_stock)
+
+    new_quantity = st.number_input(
+        "New Stock Quantity",
+        min_value=0,
+        max_value=1000000,
+        value=current_stock,
+        step=1,
+    )
+
+    reason = st.text_area(
+        "Reason for Stock Adjustment",
+        placeholder="Explain why this stock quantity is changing...",
+    )
+
+    if st.button("Update Stock"):
+        try:
+            if int(new_quantity) == current_stock:
+                st.warning("The new quantity is the same as current stock.")
+            else:
+                update_stock(
+                    staff_id,
+                    selected_product["id"],
+                    int(new_quantity),
+                    reason,
+                )
+
+                st.success("Inventory updated successfully!")
+                st.rerun()
+
+        except Exception as error:
+            st.error(str(error))
 
 
 def render_staff_portal():
+    st.set_page_config(
+        page_title="Sentinel AI | Staff Portal",
+        page_icon="🛡️",
+        layout="wide",
+    )
 
-    st.markdown("## 👨‍💼 Staff Portal")
-    st.caption("Authorized Sentinel AI operations access.")
+    st.markdown(
+        """
+        <style>
+        .stApp {
+            background: #0b1020;
+            color: #f1f5f9;
+        }
 
-    # AUTHENTICATED STAFF SESSION
+        [data-testid="stMetric"] {
+            background: #151e32;
+            padding: 18px;
+            border-radius: 12px;
+            border: 1px solid #26344d;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
-    if st.session_state.get("staff_id"):
+    if "staff_id" not in st.session_state:
+        st.title("🛡️ Sentinel AI")
+        st.caption("Staff Access Portal")
 
-        st.success(
-            f"Welcome, {st.session_state.get('staff_name')}!"
-        )
+        with st.form("staff_login_form"):
+            email = st.text_input("Work Email")
+            password = st.text_input(
+                "Password",
+                type="password",
+            )
 
-        st.write(
-            f"**Role:** {st.session_state.get('staff_role')}"
-        )
+            submitted = st.form_submit_button(
+                "Sign In",
+                use_container_width=True,
+            )
 
-        st.info(
-            "Staff authentication successful. "
-            "Your operations dashboard will appear here."
-        )
+        if submitted:
+            staff = authenticate_staff(email, password)
 
-        if st.button("Logout", key="staff_logout"):
+            if staff:
+                st.session_state["staff_id"] = staff["id"]
+                st.session_state["staff_name"] = staff["full_name"]
+                st.session_state["staff_email"] = staff["email"]
+                st.session_state["staff_role"] = staff["role"]
+                st.rerun()
+            else:
+                st.error("Invalid credentials or inactive account.")
 
-            for key in [
-                "staff_id",
-                "staff_name",
-                "staff_email",
-                "staff_role"
-            ]:
-                st.session_state.pop(key, None)
-
+        if st.button("← Back to Home"):
             st.session_state["app_view"] = "landing"
             st.rerun()
 
         return
 
-    # STAFF LOGIN
+    staff_id = st.session_state["staff_id"]
+    staff_name = st.session_state.get("staff_name", "Staff")
+    staff_role = st.session_state.get("staff_role", "SUPPORT_AGENT")
 
-    st.subheader("Staff Login")
+    with st.sidebar:
+        st.title("🛡️ SENTINEL AI")
+        st.caption("Staff Command Center")
+        st.divider()
 
-    with st.form("staff_login_form"):
+        st.write(f"**{staff_name}**")
+        st.caption(staff_role.replace("_", " "))
+        st.divider()
 
-        email = st.text_input(
-            "Staff Email",
-            placeholder="staff@company.com"
+        page = st.radio(
+            "NAVIGATION",
+            [
+                "Overview",
+                "Orders",
+                "Refunds",
+                "Inventory",
+                "Risk Intelligence",
+            ],
         )
 
-        password = st.text_input(
-            "Password",
-            type="password"
-        )
+        st.divider()
 
-        submitted = st.form_submit_button(
-            "Secure Login",
-            type="primary",
-            use_container_width=True
-        )
+        if st.button("Logout", use_container_width=True):
+            logout_staff()
 
-    if submitted:
+    st.title("Staff Command Center")
+    st.caption("Customer Support & Business Operations")
 
-        if not email.strip() or not password:
+    if page == "Overview":
+        render_overview(staff_id)
 
-            st.error("Please enter your email and password.")
+    elif page == "Orders":
+        render_orders(staff_id, staff_role)
 
-        else:
+    elif page == "Refunds":
+        render_refunds(staff_id, staff_role)
 
-            try:
+    elif page == "Inventory":
+        render_inventory(staff_id, staff_role)
 
-                staff = authenticate_staff(
-                    email.strip(),
-                    password
-                )
-
-                if staff:
-
-                    st.session_state["staff_id"] = staff["id"]
-                    st.session_state["staff_name"] = staff["full_name"]
-                    st.session_state["staff_email"] = staff["email"]
-                    st.session_state["staff_role"] = staff["role"]
-
-                    st.success("Staff authentication successful!")
-                    st.rerun()
-
-                else:
-
-                    st.error("Invalid staff email or password.")
-
-            except Exception as error:
-
-                st.error(f"Login failed: {error}")
-
-    st.divider()
-
-    st.caption(
-        "Restricted access. Staff accounts are provisioned "
-        "by an authorized administrator."
-    )
-
-    if st.button("← Back to Home", key="staff_back"):
-
-        st.session_state["app_view"] = "landing"
-        st.rerun()
+    elif page == "Risk Intelligence":
+        render_risk_intelligence(staff_id, staff_role)
