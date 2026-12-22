@@ -1,6 +1,15 @@
 
+import os
 import uuid
 import streamlit as st
+
+# Load deployment secrets before importing Sentinel modules
+try:
+    for secret_name in ("GROQ_API_KEY", "DATABASE_URL"):
+        if secret_name in st.secrets:
+            os.environ[secret_name] = st.secrets[secret_name]
+except Exception:
+    pass
 
 from agent.service import start_interaction, resume_interaction
 from agent.memory import initialize_memory
@@ -8,6 +17,7 @@ from agent.memory import (
     get_all_interactions,
     analyze_customer_risk
 )
+
 
 
 # --------------------------------------------------

@@ -1,51 +1,48 @@
 
-import sqlite3
+import os
 from datetime import datetime
 
-DATABASE = "sentinel_memory.db"
+import psycopg
+from dotenv import load_dotenv
+
+load_dotenv()
+
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+
+def get_connection():
+    if not DATABASE_URL:
+        raise RuntimeError("DATABASE_URL is missing from environment variables.")
+
+    return psycopg.connect(DATABASE_URL)
 
 
 def initialize_memory():
 
-    connection = sqlite3.connect(DATABASE)
-    cursor = connection.cursor()
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
 
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS customer_history (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            interaction_id TEXT,
-            order_id TEXT,
-            customer_name TEXT,
-            complaint TEXT,
-            category TEXT,
-            human_decision TEXT,
-            created_at TEXT
-        )
-    """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS customer_history (
+                    id BIGSERIAL PRIMARY KEY,
+                    interaction_id TEXT,
+                    order_id TEXT,
+                    customer_name TEXT,
+                    complaint TEXT,
+                    category TEXT,
+                    human_decision TEXT,
+                    created_at TEXT
+                )
+            """)
 
-    # Migrate existing databases without deleting old records
-    cursor.execute("PRAGMA table_info(customer_history)")
-    columns = [column[1] for column in cursor.fetchall()]
+            cursor.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS
+                idx_customer_history_interaction_id
+                ON customer_history(interaction_id)
+                WHERE interaction_id IS NOT NULL
+            """)
 
-    if "interaction_id" not in columns:
-        cursor.execute("""
-            ALTER TABLE customer_history
-            ADD COLUMN interaction_id TEXT
-        """)
-
-    # Prevent the same interaction ID from being stored twice
-    cursor.execute("""
-        CREATE UNIQUE INDEX IF NOT EXISTS
-        idx_customer_history_interaction_id
-        ON customer_history(interaction_id)
-        WHERE interaction_id IS NOT NULL
-    """)
-
-    connection.commit()
-    connection.close()
-
-    print("[MEMORY] Customer memory database initialized.")
-
+    print("[MEMORY] PostgreSQL customer memory initialized.")
 
 
 def save_interaction(
@@ -57,33 +54,33 @@ def save_interaction(
     human_decision
 ):
 
-    connection = sqlite3.connect(DATABASE)
-    cursor = connection.cursor()
+    created_at = datetime.now().isoformat()
 
-    # Update an existing interaction if it was previously saved
-    cursor.execute("""
-        UPDATE customer_history
-        SET order_id = ?,
-            customer_name = ?,
-            complaint = ?,
-            category = ?,
-            human_decision = ?,
-            created_at = ?
-        WHERE interaction_id = ?
-    """, (
-        order_id,
-        customer_name,
-        complaint,
-        category,
-        human_decision,
-        datetime.now().isoformat(),
-        interaction_id
-    ))
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
 
-    # Insert only if this interaction is new
-    if cursor.rowcount == 0:
-        cursor.execute("""
-            INSERT INTO customer_history (
+            cursor.execute("""
+                INSERT INTO customer_history (
+                    interaction_id,
+                    order_id,
+                    customer_name,
+                    complaint,
+                    category,
+                    human_decision,
+                    created_at
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+
+                ON CONFLICT (interaction_id)
+                WHERE interaction_id IS NOT NULL
+                DO UPDATE SET
+                    order_id = EXCLUDED.order_id,
+                    customer_name = EXCLUDED.customer_name,
+                    complaint = EXCLUDED.complaint,
+                    category = EXCLUDED.category,
+                    human_decision = EXCLUDED.human_decision,
+                    created_at = EXCLUDED.created_at
+            """, (
                 interaction_id,
                 order_id,
                 customer_name,
@@ -91,62 +88,43 @@ def save_interaction(
                 category,
                 human_decision,
                 created_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (
-            interaction_id,
-            order_id,
-            customer_name,
-            complaint,
-            category,
-            human_decision,
-            datetime.now().isoformat()
-        ))
+            ))
 
-        print("[MEMORY] Customer interaction saved.")
-    else:
-        print("[MEMORY] Customer interaction updated.")
-
-    connection.commit()
-    connection.close()
-
+    print("[MEMORY] Customer interaction saved or updated.")
 
 
 def get_customer_history(order_id):
 
-    connection = sqlite3.connect(DATABASE)
-    cursor = connection.cursor()
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
 
-    cursor.execute("""
-        SELECT order_id, customer_name, complaint,
-       category, human_decision, created_at, interaction_id
-        FROM customer_history
-        WHERE order_id = ?
-        ORDER BY id DESC
-    """, (order_id,))
+            cursor.execute("""
+                SELECT order_id, customer_name, complaint,
+                       category, human_decision, created_at,
+                       interaction_id
+                FROM customer_history
+                WHERE order_id = %s
+                ORDER BY id DESC
+            """, (order_id,))
 
-    history = cursor.fetchall()
-
-    connection.close()
+            history = cursor.fetchall()
 
     return history
 
 
 def get_all_interactions():
 
-    connection = sqlite3.connect(DATABASE)
-    cursor = connection.cursor()
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
 
-    cursor.execute("""
-        SELECT interaction_id, order_id, customer_name,
-               complaint, category, human_decision, created_at
-        FROM customer_history
-        ORDER BY id DESC
-    """)
+            cursor.execute("""
+                SELECT interaction_id, order_id, customer_name,
+                       complaint, category, human_decision, created_at
+                FROM customer_history
+                ORDER BY id DESC
+            """)
 
-    interactions = cursor.fetchall()
-
-    connection.close()
+            interactions = cursor.fetchall()
 
     return interactions
 

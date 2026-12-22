@@ -1,10 +1,11 @@
 langgraph
+langgraph-checkpoint-postgres
+psycopg[binary,pool]
 langchain
 langchain-core
-langgraph-checkpoint-sqlite
+langchain-groq
 streamlit
 pandas
 pydantic
 python-dotenv
 pytest
-langchain-groq

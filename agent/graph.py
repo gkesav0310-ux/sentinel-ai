@@ -1,7 +1,11 @@
 import os
 import re
-import sqlite3
-from langgraph.checkpoint.sqlite import SqliteSaver
+import atexit
+
+from dotenv import load_dotenv
+from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
+from langgraph.checkpoint.postgres import PostgresSaver
 
 from langgraph.graph import StateGraph, START, END
 from langgraph.types import interrupt
@@ -10,6 +14,8 @@ from langchain_groq import ChatGroq
 from agent.state import SentinelState
 from agent.order_tools import lookup_order
 from agent.memory import get_customer_history
+
+load_dotenv()
 
 MODEL_NAME = "openai/gpt-oss-20b"
 
@@ -494,13 +500,25 @@ def build_sentinel_graph():
     workflow.add_edge("request_human_approval", "analyze_complaint")
     workflow.add_edge("analyze_complaint", END)
 
-    # Persistent checkpoint storage
-    connection = sqlite3.connect(
-        "sentinel_checkpoints.db",
-        check_same_thread=False
-    )
+    # Persistent PostgreSQL checkpoint storage
+    database_url = os.getenv("DATABASE_URL")
 
-    checkpointer = SqliteSaver(connection)
+    if not database_url:
+        raise ValueError("DATABASE_URL is missing from environment variables.")
+
+    connection_pool = ConnectionPool(
+        conninfo=database_url,
+        max_size=5,
+        kwargs={
+            "autocommit": True,
+            "prepare_threshold": 0,
+            "row_factory": dict_row
+        },
+        open=True
+    )
+    atexit.register(connection_pool.close)
+
+    checkpointer = PostgresSaver(connection_pool)
     checkpointer.setup()
 
     return workflow.compile(checkpointer=checkpointer)
