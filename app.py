@@ -4,13 +4,20 @@ import streamlit as st
 
 # Load deployment secrets before application imports
 try:
-    for secret_name in ("GROQ_API_KEY", "DATABASE_URL"):
+    for secret_name in (
+        "GROQ_API_KEY",
+        "DATABASE_URL",
+        "ADMIN_NAME",
+        "ADMIN_EMAIL",
+        "ADMIN_PASSWORD",
+    ):
         if secret_name in st.secrets:
             os.environ[secret_name] = st.secrets[secret_name]
 except Exception:
     pass
 
 from commerce.db import initialize_commerce_database
+from commerce.staff_auth import bootstrap_admin
 from ui.landing import render_landing_page
 from ui.customer_portal import render_customer_portal
 from ui.staff_portal import render_staff_portal
@@ -28,6 +35,16 @@ st.set_page_config(
 @st.cache_resource(show_spinner="Initializing Sentinel AI...")
 def initialize_application():
     initialize_commerce_database()
+
+    # Optional first-admin bootstrap for fresh deployments.
+    # Existing administrators are never overwritten.
+    admin_name = os.getenv("ADMIN_NAME")
+    admin_email = os.getenv("ADMIN_EMAIL")
+    admin_password = os.getenv("ADMIN_PASSWORD")
+
+    if admin_name and admin_email and admin_password:
+        bootstrap_admin(admin_name, admin_email, admin_password)
+
     return True
 
 

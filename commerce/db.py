@@ -197,106 +197,16 @@ SCHEMA_STATEMENTS = [
 # --------------------------------------------------
 
 INITIAL_PRODUCTS = [
-
-    (
-        "CER-001",
-        "Product 1",
-        "Glossy Ceramic Floor Tiles",
-        "Glossy ceramic tiles suitable for living rooms and indoor flooring.",
-        "Floor Tiles",
-        85.00,
-        100
-    ),
-
-    (
-        "CER-002",
-        "Product 2",
-        "Matte Ceramic Wall Tiles",
-        "Elegant matte-finish tiles for bathrooms and kitchen walls.",
-        "Wall Tiles",
-        72.00,
-        100
-    ),
-
-    (
-        "CER-003",
-        "Product 3",
-        "Wood Effect Ceramic Tiles",
-        "Wood-inspired ceramic flooring with a natural appearance.",
-        "Floor Tiles",
-        110.00,
-        80
-    ),
-
-    (
-        "CER-004",
-        "Product 4",
-        "Decorative Ceramic Tiles",
-        "Patterned decorative tiles for feature walls and interiors.",
-        "Decorative Tiles",
-        125.00,
-        60
-    ),
-
-    (
-        "CER-005",
-        "Product 5",
-        "Marble Effect Tiles",
-        "Premium marble-look ceramic tiles for interior spaces.",
-        "Premium Tiles",
-        145.00,
-        75
-    ),
-
-    (
-        "CER-006",
-        "Product 6",
-        "Ceramic Wash Basin",
-        "Modern ceramic wash basin for bathroom installations.",
-        "Sanitaryware",
-        220.00,
-        30
-    ),
-
-    (
-        "CER-007",
-        "Product 7",
-        "Ceramic Toilet Suite",
-        "Contemporary ceramic toilet suite for bathrooms.",
-        "Sanitaryware",
-        480.00,
-        25
-    ),
-
-    (
-        "CER-008",
-        "Product 8",
-        "Ceramic Kitchen Sink",
-        "Durable ceramic kitchen sink with a clean finish.",
-        "Kitchen Fixtures",
-        350.00,
-        20
-    ),
-
-    (
-        "CER-009",
-        "Product 9",
-        "Countertop Vessel Basin",
-        "Designer countertop ceramic basin for modern bathrooms.",
-        "Sanitaryware",
-        295.00,
-        25
-    ),
-
-    (
-        "CER-010",
-        "Product 10",
-        "Outdoor Anti-Slip Tiles",
-        "Textured ceramic tiles suitable for balconies and outdoor spaces.",
-        "Outdoor Tiles",
-        95.00,
-        90
-    )
+    ('CER-001', 'Glossy Ceramic Floor Tiles', 'Glossy Ceramic Floor Tiles', 'Glossy ceramic tiles suitable for living rooms and indoor flooring.', 'Floor Tiles', 85.0, 100, 'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1000&q=85'),
+    ('CER-002', 'Matte Ceramic Wall Tiles', 'Matte Ceramic Wall Tiles', 'Elegant matte-finish tiles for bathrooms and kitchen walls.', 'Wall Tiles', 72.0, 100, 'https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?auto=format&fit=crop&w=1000&q=85'),
+    ('CER-003', 'Wood Effect Ceramic Tiles', 'Wood Effect Ceramic Tiles', 'Wood-inspired ceramic flooring with a natural appearance.', 'Floor Tiles', 110.0, 80, 'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=1000&q=85'),
+    ('CER-004', 'Decorative Ceramic Tiles', 'Decorative Ceramic Tiles', 'Patterned decorative tiles for feature walls and interiors.', 'Decorative Tiles', 125.0, 60, 'https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?auto=format&fit=crop&w=1000&q=85'),
+    ('CER-005', 'Marble Effect Tiles', 'Marble Effect Tiles', 'Premium marble-look ceramic tiles for interior spaces.', 'Premium Tiles', 145.0, 75, 'https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=1000&q=85'),
+    ('CER-006', 'Ceramic Wash Basin', 'Ceramic Wash Basin', 'Modern ceramic wash basin for bathroom installations.', 'Sanitaryware', 220.0, 30, 'https://images.unsplash.com/photo-1620626011761-996317b8d101?auto=format&fit=crop&w=1000&q=85'),
+    ('CER-007', 'Ceramic Toilet Suite', 'Ceramic Toilet Suite', 'Contemporary ceramic toilet suite for bathrooms.', 'Sanitaryware', 480.0, 25, 'https://images.unsplash.com/photo-1620626011761-996317b8d101?auto=format&fit=crop&w=1000&q=85'),
+    ('CER-008', 'Ceramic Kitchen Sink', 'Ceramic Kitchen Sink', 'Durable ceramic kitchen sink with a clean finish.', 'Kitchen Fixtures', 350.0, 20, 'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1000&q=85'),
+    ('CER-009', 'Countertop Vessel Basin', 'Countertop Vessel Basin', 'Designer countertop ceramic basin for modern bathrooms.', 'Sanitaryware', 295.0, 25, 'https://images.unsplash.com/photo-1600566753190-17f0baa2a6c3?auto=format&fit=crop&w=1000&q=85'),
+    ('CER-010', 'Outdoor Anti-Slip Tiles', 'Outdoor Anti-Slip Tiles', 'Textured ceramic tiles suitable for balconies and outdoor spaces.', 'Outdoor Tiles', 95.0, 90, 'https://images.unsplash.com/photo-1600607687644-c7171b42498f?auto=format&fit=crop&w=1000&q=85'),
 ]
 
 
@@ -322,10 +232,18 @@ def initialize_commerce_database():
                     description,
                     category,
                     price_aed,
-                    stock_quantity
+                    stock_quantity,
+                    image_url
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
-                ON CONFLICT (sku) DO NOTHING
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (sku) DO UPDATE SET
+                    product_label = CASE
+                        WHEN products.product_label ~ '^Product [0-9]+$'
+                        THEN EXCLUDED.product_label
+                        ELSE products.product_label
+                    END,
+                    image_url = COALESCE(NULLIF(products.image_url, ''), EXCLUDED.image_url),
+                    updated_at = NOW()
                 """,
                 INITIAL_PRODUCTS
             )
