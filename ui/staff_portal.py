@@ -234,7 +234,7 @@ def render_refunds(staff_id, staff_role):
     st.markdown("### Review a Refund")
 
     refund_options = {
-        f"Refund #{item['id']}": item["id"]
+        f"Refund #{item['refund_id']}": item["refund_id"]
         for item in refunds
     }
 
@@ -394,24 +394,103 @@ def render_staff_portal():
         layout="wide",
     )
 
-    st.markdown(
-        """
-        <style>
-        .stApp {
-            background: #0b1020;
-            color: #f1f5f9;
-        }
 
-        [data-testid="stMetric"] {
-            background: #151e32;
+    dark_mode = st.session_state.get("sentinel_dark_mode", True)
+
+    if dark_mode:
+        bg = "#0b1020"
+        fg = "#e5e7eb"
+        heading = "#f1f5f9"
+        secondary = "#aab4c5"
+        card = "#151e30"
+        border = "#29364a"
+        input_bg = "#111a2b"
+    else:
+        bg = "#f5f3ed"
+        fg = "#26352d"
+        heading = "#17382d"
+        secondary = "#69766e"
+        card = "#ffffff"
+        border = "#deded4"
+        input_bg = "#ffffff"
+
+    st.markdown(
+        f"""
+        <style>
+        .stApp,
+        [data-testid="stAppViewContainer"],
+        [data-testid="stMain"] {{
+            background: {bg} !important;
+            color: {fg} !important;
+        }}
+
+        [data-testid="stMain"] h1,
+        [data-testid="stMain"] h2,
+        [data-testid="stMain"] h3,
+        [data-testid="stMain"] h4 {{
+            color: {heading} !important;
+        }}
+
+        [data-testid="stMain"] p,
+        [data-testid="stMain"] label,
+        [data-testid="stMain"] li {{
+            color: {fg};
+        }}
+
+        [data-testid="stMain"] [data-testid="stCaptionContainer"],
+        [data-testid="stMain"] [data-testid="stCaptionContainer"] p {{
+            color: {secondary} !important;
+        }}
+
+        [data-testid="stMetric"] {{
+            background: {card} !important;
             padding: 18px;
             border-radius: 12px;
-            border: 1px solid #26344d;
-        }
+            border: 1px solid {border} !important;
+        }}
+
+        [data-testid="stMetricLabel"],
+        [data-testid="stMetricLabel"] p {{
+            color: {secondary} !important;
+        }}
+
+        [data-testid="stMetricValue"] {{
+            color: {heading} !important;
+        }}
+
+        [data-testid="stMain"] input,
+        [data-testid="stMain"] textarea,
+        [data-testid="stMain"] [data-baseweb="select"] > div {{
+            background: {input_bg} !important;
+            color: {fg} !important;
+            border-color: {border} !important;
+        }}
+
+        [data-testid="stMain"] [data-testid="stDataFrame"] {{
+            border: 1px solid {border};
+            border-radius: 10px;
+        }}
+
+        [data-testid="stSidebar"] {{
+            background: linear-gradient(
+                180deg, #102b23, #183b30
+            ) !important;
+        }}
+
+        [data-testid="stSidebar"] * {{
+            color: #f7f3e9 !important;
+        }}
+
+        div.stButton > button {{
+            border-radius: 9px;
+            font-weight: 600;
+            min-height: 40px;
+        }}
         </style>
         """,
         unsafe_allow_html=True,
     )
+
 
     if "staff_id" not in st.session_state:
         st.title("🛡️ Sentinel AI")

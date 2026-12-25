@@ -62,22 +62,82 @@ if "app_view" not in st.session_state:
     st.session_state["app_view"] = "landing"
 
 
-st.markdown("""
-<style>
-.stApp {
-    background-color: #0b1020;
-    color: #e5e7eb;
-}
-div.stButton > button {
-    border-radius: 9px;
-    font-weight: 600;
-    min-height: 42px;
-}
-#MainMenu, footer {
-    visibility: hidden;
-}
-</style>
-""", unsafe_allow_html=True)
+# ---------------------------------------------------------
+# GLOBAL THEME SETTINGS
+# ---------------------------------------------------------
+
+if "sentinel_dark_mode" not in st.session_state:
+    st.session_state.sentinel_dark_mode = True
+
+theme_col1, theme_col2 = st.columns([8, 2])
+
+with theme_col2:
+    st.toggle(
+        "Dark mode",
+        key="sentinel_dark_mode"
+    )
+
+dark_mode = st.session_state.sentinel_dark_mode
+
+if dark_mode:
+    background = "#0b1020"
+    foreground = "#e5e7eb"
+    secondary = "#aab4c5"
+    card_background = "#151e30"
+    border_color = "#29364a"
+else:
+    background = "#f5f3ed"
+    foreground = "#202820"
+    secondary = "#59665d"
+    card_background = "#ffffff"
+    border_color = "#deded4"
+
+st.markdown(
+    f"""
+    <style>
+    .stApp {{
+        background-color: {background};
+        color: {foreground};
+    }}
+
+    [data-testid="stAppViewContainer"] {{
+        background-color: {background};
+    }}
+
+    [data-testid="stHeader"] {{
+        background-color: {background};
+    }}
+
+    .stApp, .stApp p, .stApp label,
+    .stApp h1, .stApp h2, .stApp h3,
+    .stApp h4, .stApp h5, .stApp h6 {{
+        color: {foreground};
+    }}
+
+    .stCaption, small {{
+        color: {secondary};
+    }}
+
+    [data-testid="stMetric"] {{
+        background: {card_background};
+        border: 1px solid {border_color};
+        border-radius: 12px;
+        padding: 12px;
+    }}
+
+    div.stButton > button {{
+        border-radius: 9px;
+        font-weight: 600;
+        min-height: 42px;
+    }}
+
+    #MainMenu, footer {{
+        visibility: hidden;
+    }}
+    </style>
+    """,
+    unsafe_allow_html=True
+)
 
 
 view = st.session_state.get("app_view", "landing")

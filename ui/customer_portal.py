@@ -1,4 +1,4 @@
-
+import base64
 import html
 import streamlit as st
 
@@ -17,26 +17,92 @@ from commerce.refunds import create_refund_request
 # DESIGN SETTINGS
 # ---------------------------------------------------------
 
-HERO_IMAGE = (
-    "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c"
-    "?auto=format&fit=crop&w=1800&q=85"
-)
 
-FALLBACK_IMAGES = [
-    "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=900&q=80",
-    "https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?auto=format&fit=crop&w=900&q=80",
-    "https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=900&q=80",
-    "https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=900&q=80",
-]
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+HERO_IMAGE = PROJECT_ROOT / "assets" / "homepage" / "home.jpg"
+def get_image_data_uri(image_path):
+    if not image_path.is_file():
+        return ""
+
+    image_bytes = image_path.read_bytes()
+    encoded = base64.b64encode(image_bytes).decode("utf-8")
+
+    return f"data:image/jpeg;base64,{encoded}"
+
+PRODUCT_IMAGES = {
+    "glossy ceramic floor tiles": "glossy_floor_tiles.jpg",
+    "matte ceramic wall tiles": "matte_wall_tiles.jpg",
+    "wood effect ceramic tiles": "wood_effect_tiles.jpg",
+    "decorative ceramic tiles": "decorative_tiles.jpg",
+    "marble effect tiles": "marble_effect_tiles.jpg",
+    "ceramic wash basin": "wash_basin.jpg",
+    "ceramic toilet suite": "toilet_suite.jpg",
+    "ceramic kitchen sink": "kitchen_sink.jpg",
+    "countertop vessel basin": "vessel_basin.jpg",
+    "outdoor anti-slip tiles": "outdoor_tiles.jpg",
+}
+
+
+def get_product_image(product):
+    """Return the matching local image for a ceramic product."""
+
+    product_name = (
+        product.get("product_label")
+        or product.get("name")
+        or ""
+    ).strip().lower()
+
+    filename = PRODUCT_IMAGES.get(product_name)
+
+    if filename:
+        image_path = PROJECT_ROOT / "assets" / "products" / filename
+
+        if image_path.is_file():
+            return str(image_path)
+
+    return None
+
+
 
 
 
 def apply_store_design():
-    st.markdown("""
-    <style>
+
+    dark_mode = st.session_state.get("sentinel_dark_mode", True)
+
+    if dark_mode:
+        palette = {
+            "background": "#0b1020",
+            "foreground": "#e5e7eb",
+            "heading": "#f1f5f9",
+            "secondary": "#aab4c5",
+            "card": "#151e30",
+            "border": "#29364a",
+            "input": "#111a2b",
+            "input_text": "#e5e7eb",
+            "price": "#75d6a0",
+            "stock": "#75d6a0",
+        }
+    else:
+        palette = {
+            "background": "#F5F2EC",
+            "foreground": "#263B32",
+            "heading": "#17382D",
+            "secondary": "#777F78",
+            "card": "#FFFDFA",
+            "border": "#E6E0D7",
+            "input": "#FFFDFA",
+            "input_text": "#17382D",
+            "price": "#145B3B",
+            "stock": "#167344",
+        }
+
+    css = """
     @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap');
 
-    /* Main application */
     html, body, [class*="css"] {
         font-family: 'DM Sans', sans-serif !important;
     }
@@ -44,43 +110,53 @@ def apply_store_design():
     .stApp,
     [data-testid="stAppViewContainer"],
     [data-testid="stMain"] {
-        background: #F5F2EC !important;
+        background: BG !important;
+        color: FG !important;
     }
 
-    /* Force readable main-page typography */
     [data-testid="stMain"] h1,
     [data-testid="stMain"] h2,
     [data-testid="stMain"] h3,
     [data-testid="stMain"] h4 {
-        color: #17382D !important;
+        color: HEADING !important;
         font-weight: 700 !important;
     }
 
     [data-testid="stMain"] p,
     [data-testid="stMain"] label,
     [data-testid="stMain"] li,
-    [data-testid="stMain"] span,
-    [data-testid="stMain"] [data-testid="stMarkdownContainer"] {
-        color: #263B32;
+    [data-testid="stMain"] span {
+        color: FG;
     }
 
     [data-testid="stMain"] [data-testid="stCaptionContainer"],
-    [data-testid="stMain"] [data-testid="stCaptionContainer"] p {
-        color: #777F78 !important;
+    [data-testid="stMain"] [data-testid="stCaptionContainer"] p,
+    .section-subtitle {
+        color: SECONDARY !important;
+    }
+
+    [data-testid="stMain"] [data-testid="stMetric"] {
+        background: CARD !important;
+        border: 1px solid BORDER !important;
+        padding: 15px;
+        border-radius: 13px;
     }
 
     [data-testid="stMain"] [data-testid="stMetricLabel"],
     [data-testid="stMain"] [data-testid="stMetricLabel"] p {
-        color: #747C75 !important;
+        color: SECONDARY !important;
     }
 
     [data-testid="stMain"] [data-testid="stMetricValue"] {
-        color: #17382D !important;
+        color: HEADING !important;
     }
 
-    /* Sidebar */
+    /* Keep the forest-green customer sidebar */
+
     [data-testid="stSidebar"] {
-        background: linear-gradient(180deg, #102B23 0%, #183B30 100%) !important;
+        background: linear-gradient(
+            180deg, #102B23 0%, #183B30 100%
+        ) !important;
     }
 
     [data-testid="stSidebar"] * {
@@ -151,13 +227,19 @@ def apply_store_design():
         font-size: 12px;
     }
 
-    /* Hero banner */
+    /* Homepage hero */
+
     .hero {
         min-height: 245px;
         padding: 34px;
         border-radius: 19px;
         background:
-            linear-gradient(90deg, rgba(13,39,31,.96), rgba(13,39,31,.55), rgba(13,39,31,.05)),
+            linear-gradient(
+                90deg,
+                rgba(13,39,31,.96),
+                rgba(13,39,31,.55),
+                rgba(13,39,31,.05)
+            ),
             url("HERO_PLACEHOLDER");
         background-size: cover;
         background-position: center;
@@ -185,16 +267,11 @@ def apply_store_design():
         font-size: 16px;
     }
 
-    .section-subtitle {
-        color: #777E78 !important;
-        font-size: 13px;
-        margin-top: -12px;
-    }
-
     /* Product cards */
+
     .product-card {
-        background: #FFFDFA;
-        border: 1px solid #E6E0D7;
+        background: CARD !important;
+        border: 1px solid BORDER !important;
         border-radius: 15px;
         padding: 9px;
         margin-bottom: 12px;
@@ -208,52 +285,46 @@ def apply_store_design():
     }
 
     .product-card h4 {
-        color: #18372D !important;
+        color: HEADING !important;
         font-size: 16px;
         margin: 11px 2px 3px;
     }
 
     .product-card .description {
-        color: #81847F !important;
+        color: SECONDARY !important;
         font-size: 12px;
         min-height: 32px;
     }
 
     .product-card .price {
-        color: #145B3B !important;
+        color: PRICE !important;
         font-weight: 800;
         font-size: 19px;
     }
 
     .product-card .stock {
-        color: #167344 !important;
+        color: STOCK !important;
         font-size: 11px;
         font-weight: 700;
     }
 
-    /* Stats */
-    [data-testid="stMetric"] {
-        background: #FFFDFA !important;
-        border: 1px solid #E6E0D7 !important;
-        padding: 15px;
-        border-radius: 13px;
-    }
+    /* Form inputs */
 
-    /* Inputs */
     [data-testid="stMain"] input,
     [data-testid="stMain"] textarea,
     [data-testid="stMain"] [data-baseweb="select"] > div {
-        background: #FFFDFA !important;
-        color: #17382D !important;
-        border-color: #DED9CF !important;
+        background: INPUT !important;
+        color: INPUT_TEXT !important;
+        border-color: BORDER !important;
     }
 
     [data-testid="stMain"] input::placeholder,
     [data-testid="stMain"] textarea::placeholder {
-        color: #858B85 !important;
+        color: SECONDARY !important;
     }
 
     /* Buttons */
+
     div.stButton > button {
         border-radius: 10px;
         font-weight: 600;
@@ -271,14 +342,36 @@ def apply_store_design():
         border-color: #285746 !important;
     }
 
-    /* Containers */
+    /* Bordered containers */
+
     [data-testid="stMain"] [data-testid="stVerticalBlockBorderWrapper"] {
-        border-color: #E6E0D7 !important;
+        border-color: BORDER !important;
         border-radius: 14px !important;
     }
+    """
 
-    </style>
-    """.replace("HERO_PLACEHOLDER", HERO_IMAGE), unsafe_allow_html=True)
+    replacements = {
+        "BG": palette["background"],
+        "FG": palette["foreground"],
+        "HEADING": palette["heading"],
+        "SECONDARY": palette["secondary"],
+        "CARD": palette["card"],
+        "BORDER": palette["border"],
+        "INPUT": palette["input"],
+        "INPUT_TEXT": palette["input_text"],
+        "PRICE": palette["price"],
+        "STOCK": palette["stock"],
+        "HERO_PLACEHOLDER": get_image_data_uri(HERO_IMAGE),
+    }
+
+    for key, value in replacements.items():
+        css = css.replace(key, value)
+
+    st.markdown(
+        f"<style>{css}</style>",
+        unsafe_allow_html=True
+    )
+
 
 
 # ---------------------------------------------------------
@@ -536,13 +629,16 @@ def render_customer_overview():
         for index, product in enumerate(featured_products):
             product_id = int(product["id"])
             product_name = product.get("product_label") or product.get("name") or "Ceramic product"
-            image_url = product.get("image_url") or FALLBACK_IMAGES[index % len(FALLBACK_IMAGES)]
+            image_path = get_product_image(product)
             stock = max(0, int(product.get("stock_quantity") or 0))
             price = float(product.get("price_aed") or 0)
 
             with featured_columns[index]:
                 with st.container(border=True):
-                    st.image(image_url, use_container_width=True)
+                    image_path = get_product_image(product)
+
+                    if image_path:
+            s       t.image(image_path, use_container_width=True)
                     st.markdown(f"**{product_name}**")
                     st.markdown(
                         f"<div style='color:#145B3B;font-size:18px;font-weight:800;'>AED {price:,.2f}</div>",
@@ -645,13 +741,12 @@ def render_product_catalog():
         price = float(product.get("price_aed", 0))
         stock = int(product.get("stock_quantity", 0))
 
-        image_url = product.get("image_url")
-        if not isinstance(image_url, str) or not image_url.startswith(("https://", "http://")):
-            image_url = FALLBACK_IMAGES[index % len(FALLBACK_IMAGES)]
-
         with columns[index % 4]:
             with st.container(border=True):
-                st.image(image_url, use_container_width=True)
+                image_path = get_product_image(product)
+
+                if image_path:
+                    st.image(image_path, use_container_width=True)
 
                 st.markdown(f"**{name}**")
                 st.caption(description[:85] if description else product.get("category", ""))
@@ -749,8 +844,9 @@ def render_customer_cart():
         with st.container(border=True):
             image_col, detail_col, quantity_col, total_col = st.columns([1, 3, 1.3, 1.3])
             with image_col:
-                image_url = product.get("image_url") or FALLBACK_IMAGES[product_id % len(FALLBACK_IMAGES)]
-                st.image(image_url, use_container_width=True)
+                image_path = get_product_image(product)
+                if image_path:
+                    st.image(image_path, use_container_width=True)
             with detail_col:
                 st.markdown(f"**{name}**")
                 st.caption(product.get("category") or "Ceramic collection")
